@@ -26,6 +26,9 @@ cap. Concatenated embeddings use a separate local cache.
 
 ## LSTM settings
 
+Set `LSTM_USE_INPUT_PROJECTION = False` in `main.py` to feed article embeddings
+directly to the LSTM. The default (`True`) applies a learned linear layer and ReLU first.
+
 Set `LSTM_PROJECTION_DIM` in `main.py` to control the width of the learned
 projection applied to each article embedding before the LSTM. The default is
 `64`. Set `LSTM_HIDDEN_DIM` to control the recurrent state width independently.

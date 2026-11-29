@@ -14,15 +14,16 @@ class MulticlassLSTM(nn.Module):
         n_layers=1,
         dropout_rate=0.15,
         bidirectional=False,
-        projection_dim=None
+        projection_dim=None,
+        use_input_projection=True
     ):
         super().__init__()
 
         projection_dim = hidden_dim if projection_dim is None else projection_dim
-        self.projection = nn.Linear(embedding_dim, projection_dim)
+        self.projection = nn.Linear(embedding_dim, projection_dim) if use_input_projection else None
 
         self.lstm = nn.LSTM(
-            input_size=projection_dim,
+            input_size=projection_dim if use_input_projection else embedding_dim,
             hidden_size=hidden_dim,
             num_layers=n_layers,
             batch_first=True,
@@ -39,9 +40,10 @@ class MulticlassLSTM(nn.Module):
         if x.ndim != 3:
             raise ValueError("Expected [batch, timestep, embedding]")
 
-        projected = torch.relu(self.projection(x))
+        if self.projection is not None:
+            x = torch.relu(self.projection(x))
 
-        out, (hidden, cell) = self.lstm(projected)
+        out, (hidden, cell) = self.lstm(x)
 
         # One classification per time step
         out = self.dropout(out)

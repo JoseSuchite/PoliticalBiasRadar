@@ -28,21 +28,21 @@ DATASET_ID = "siddharthmb/article-bias-prediction-media-splits"
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 # Embedding settings
-ENCODER_CHOICE = 1  # 1 = BERT, 2 = MPNet.
+ENCODER_CHOICE = 2  # 1 = BERT, 2 = MPNet.
 EMBEDDINGS_MODE = 1  # 1 = mean pooling, 2 = concatenate chunks.
 MAX_EMBEDDING_CHUNKS = 8
 
 # General Settings
-LEARNING_RATE = 1e-4
+LEARNING_RATE = 1e-5
 WEIGHT_DECAY = 0.01
 EPISODE_LENGTH = 12
 BATCH_SIZE = 32
 SEED = 0
 
 # Reinforcement Learning Settings
-STREAK_REWARD_WEIGHT = 0.2  # Weight for the longest streak reward in the total reward calculation.
-RL_EPOCHS = 2000
-RL_ENTROPY_COEFFICIENT = 0.005
+STREAK_REWARD_WEIGHT = 0.15  # Weight for the longest streak reward in the total reward calculation.
+RL_EPOCHS = 250
+RL_ENTROPY_COEFFICIENT = 0.05
 RL_PRINT_INTERVAL = 25 # Print progress every N episodes.
 
 # Supervised Learning Settings
@@ -50,9 +50,10 @@ SUPERVISED_EPOCHS = 12
 SUPERVISED_PRINT_INTERVAL = 2  # Print progress every N epochs.
 
 # LSTM hyperparameters
-LSTM_PROJECTION_DIM = 32 # 6144 feature width for concatenate chunks, 768 for mean pooling
-LSTM_HIDDEN_DIM = 32
-LSTM_NUM_HIDDEN_LAYERS = 1
+LSTM_USE_INPUT_PROJECTION = True  # Use a linear projection layer to reduce the input width before the LSTM.
+LSTM_PROJECTION_DIM = 128 # 6144 feature width for concatenate chunks, 768 for mean pooling
+LSTM_HIDDEN_DIM = 2048
+LSTM_NUM_HIDDEN_LAYERS = 3
 LSTM_DROPOUT = 0.1
 LSTM_BIDIRECTIONAL = False  # Let predictions use later articles in the episode.
 
@@ -64,12 +65,12 @@ BALANCE_TRAINING_EPISODES = True  # Balance both training and validation episode
 
 # Cyclical training settings
 CYCLICAL_TRAINING = True
-CYCLE_COUNT = 100  # Full waves per run. Use None to set a fixed period instead.
+CYCLE_COUNT = None  # Full waves per run. Use None to set a fixed period instead.
 CYCLE_PERIOD = 10  # Epochs per wave when CYCLE_COUNT is None.
-AUGMENTATION_MIN_SIGMA = 0.05
-AUGMENTATION_MAX_SIGMA = 0.5
-LEARNING_RATE_MIN = 1e-6
-LEARNING_RATE_MAX = 1e-4
+AUGMENTATION_MIN_SIGMA = 0.005
+AUGMENTATION_MAX_SIGMA = 0.1
+LEARNING_RATE_MIN = 5e-5
+LEARNING_RATE_MAX = 5e-4
 LEARNING_RATE_PHASE = math.pi
 
 
@@ -160,7 +161,8 @@ def run_experiment(
             n_layers=LSTM_NUM_HIDDEN_LAYERS,
             dropout_rate=LSTM_DROPOUT,
             bidirectional=LSTM_BIDIRECTIONAL,
-            projection_dim=LSTM_PROJECTION_DIM
+            projection_dim=LSTM_PROJECTION_DIM,
+            use_input_projection=LSTM_USE_INPUT_PROJECTION
         )
     }
 
@@ -286,6 +288,10 @@ def run_experiment(
     return test_acc, macro_f1
 
 
+def checkpoint_embedding_dim(state):
+    return state.get("projection.weight", state["lstm.weight_ih_l0"]).size(1)
+
+
 @torch.no_grad()
 def compare_validation_episodes(validation_split, checkpoint, state=None):
     embeddings, labels = validation_split
@@ -293,12 +299,13 @@ def compare_validation_episodes(validation_split, checkpoint, state=None):
 
     if state is None:
         state = torch.load(checkpoint, map_location="cpu", weights_only=True)
-    projection_dim, embedding_dim = state["projection.weight"].shape
+    embedding_dim = checkpoint_embedding_dim(state)
     if embedding_dim != embeddings.size(-1):
         raise ValueError("The checkpoint input width does not match the embedding cache.")
     model = MulticlassLSTM(
         embedding_dim=embedding_dim,
-        projection_dim=projection_dim,
+        projection_dim=state["lstm.weight_ih_l0"].size(1),
+        use_input_projection="projection.weight" in state,
         hidden_dim=state["lstm.weight_hh_l0"].size(1),
         n_layers=sum(key.startswith("lstm.weight_hh_l") and not key.endswith("_reverse") for key in state),
         bidirectional="lstm.weight_hh_l0_reverse" in state,
@@ -396,7 +403,7 @@ def main():
         if not args.compare_validation_episodes.is_file():
             parser.error(f"LSTM checkpoint not found: {args.compare_validation_episodes}")
         state = torch.load(args.compare_validation_episodes, map_location="cpu", weights_only=True)
-        width = state["projection.weight"].size(1)
+        width = checkpoint_embedding_dim(state)
         stem = model_name.replace("/", "--")
         candidates = [
             cache_path,
