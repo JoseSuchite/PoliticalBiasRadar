@@ -41,7 +41,7 @@ SEED = 0
 
 # Reinforcement Learning Settings
 STREAK_REWARD_WEIGHT = 0.15  # Weight for the longest streak reward in the total reward calculation.
-RL_EPOCHS = 250
+RL_EPOCHS = 2000
 RL_ENTROPY_COEFFICIENT = 0.05
 RL_PRINT_INTERVAL = 25 # Print progress every N episodes.
 
@@ -50,9 +50,9 @@ SUPERVISED_EPOCHS = 12
 SUPERVISED_PRINT_INTERVAL = 2  # Print progress every N epochs.
 
 # LSTM hyperparameters
-LSTM_USE_INPUT_PROJECTION = True  # Use a linear projection layer to reduce the input width before the LSTM.
+LSTM_USE_INPUT_PROJECTION = False  # Use a linear projection layer to reduce the input width before the LSTM.
 LSTM_PROJECTION_DIM = 128 # 6144 feature width for concatenate chunks, 768 for mean pooling
-LSTM_HIDDEN_DIM = 2048
+LSTM_HIDDEN_DIM = 128
 LSTM_NUM_HIDDEN_LAYERS = 3
 LSTM_DROPOUT = 0.1
 LSTM_BIDIRECTIONAL = False  # Let predictions use later articles in the episode.
